@@ -1,12 +1,12 @@
 /**
  * ****************************************************************************
  * JITTERBIT - DESAFIO TÉCNICO
- * * Versão: v1.1 - Com Autenticação JWT
+ * * Versão: v1.2 - Revisão e Correções Swagger
  * * Autor: Juan Rodrigues da Silva
  * Arquivo: src/config/swagger.js
  * Descrição: Configuração centralizada da documentação OpenAPI (Swagger 3.0).
- * Inclui configurações de segurança (Bearer Token) e definição de rotas
- * públicas vs protegidas.
+ * Inclui autenticação JWT, schemas de entrada/saída e mapeamento completo
+ * das rotas públicas e protegidas definidas na API.
  * ****************************************************************************
  */
 
@@ -17,7 +17,7 @@ const options = {
         openapi: '3.0.0',
         info: {
             title: 'API de Pedidos - Jitterbit Desafio',
-            version: '1.1.0',
+            version: '1.2.0',
             description: 'API para gerenciamento de pedidos com Autenticação JWT e transformação de dados.',
             contact: {
                 name: 'Juan Rodrigues da Silva',
@@ -29,10 +29,9 @@ const options = {
                 description: 'Servidor Local'
             }
         ],
+
         components: {
-            // ----------------------------------------------------------------
-            // CONFIGURAÇÃO DE SEGURANÇA (O Cadeado)
-            // ----------------------------------------------------------------
+            // Segurança (Bearer Token)
             securitySchemes: {
                 bearerAuth: {
                     type: 'http',
@@ -40,11 +39,9 @@ const options = {
                     bearerFormat: 'JWT',
                 },
             },
-            // ----------------------------------------------------------------
-            // SCHEMAS (Modelos de Dados)
-            // ----------------------------------------------------------------
+
+            // Modelos de Dados
             schemas: {
-                // Modelo para Login e Registro
                 LoginInput: {
                     type: 'object',
                     required: ['username', 'password'],
@@ -53,7 +50,7 @@ const options = {
                         password: { type: 'string', example: '123456' }
                     }
                 },
-                // Modelo de Entrada de Pedido (PT-BR)
+
                 PedidoInput: {
                     type: 'object',
                     required: ['numeroPedido', 'valorTotal', 'dataCriacao', 'items'],
@@ -74,7 +71,7 @@ const options = {
                         }
                     }
                 },
-                // Modelo de Saída de Pedido (EN)
+
                 PedidoOutput: {
                     type: 'object',
                     properties: {
@@ -96,69 +93,81 @@ const options = {
                 }
             }
         },
-        // ----------------------------------------------------------------
-        // SEGURANÇA GLOBAL
-        // Aplica o cadeado em TODAS as rotas por padrão
-        // (As rotas públicas devem sobrescrever isso com security: [])
-        // ----------------------------------------------------------------
+
         security: [
             {
                 bearerAuth: [],
             },
         ],
-        // ----------------------------------------------------------------
-        // ROTAS DA API
-        // ----------------------------------------------------------------
+
+        // MAPEAMENTO DAS ROTAS
         paths: {
-            // === ROTAS DE AUTENTICAÇÃO (PÚBLICAS) ===
             '/auth/register': {
                 post: {
                     summary: 'Registra novo usuário',
                     tags: ['Auth'],
                     security: [],
                     requestBody: {
-                        content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginInput' } } }
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/LoginInput' }
+                            }
+                        }
                     },
                     responses: {
                         201: { description: 'Usuário criado com sucesso' },
-                        400: { description: 'Erro: Usuário já existe' }
+                        400: { description: 'Usuário já existe' }
                     }
                 }
             },
+
             '/auth/login': {
                 post: {
                     summary: 'Faz login e retorna Token JWT',
                     tags: ['Auth'],
                     security: [], 
                     requestBody: {
-                        content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginInput' } } }
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/LoginInput' }
+                            }
+                        }
                     },
                     responses: {
                         200: { description: 'Login realizado (Token gerado)' },
-                        400: { description: 'Erro: Credenciais inválidas' }
+                        400: { description: 'Credenciais inválidas' }
                     }
                 }
             },
 
-            // === ROTAS DE PEDIDOS (PROTEGIDAS) ===
+            // --- ROTAS PROTEGIDAS (PEDIDOS) ---
             '/order': {
                 post: {
                     summary: 'Cria um novo pedido',
-                    description: 'Requer Token JWT. Transforma dados PT-BR -> EN.',
+                    description: 'Transforma dados PT-BR → EN e salva no banco.',
                     tags: ['Orders'],
                     requestBody: {
-                        content: { 'application/json': { schema: { $ref: '#/components/schemas/PedidoInput' } } }
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/PedidoInput' }
+                            }
+                        }
                     },
                     responses: {
-                        201: { 
+                        201: {
                             description: 'Criado com sucesso',
-                            content: { 'application/json': { schema: { $ref: '#/components/schemas/PedidoOutput' } } }
+                            content: {
+                                'application/json': {
+                                    schema: { $ref: '#/components/schemas/PedidoOutput' }
+                                }
+                            }
                         },
-                        401: { description: 'Não autorizado (Token inválido ou ausente)' },
+                        401: { description: 'Token inválido ou ausente' },
                         409: { description: 'Pedido duplicado' }
                     }
                 }
             },
+
             '/order/list': {
                 get: {
                     summary: 'Lista todos os pedidos',
@@ -166,40 +175,83 @@ const options = {
                     responses: {
                         200: {
                             description: 'Lista retornada',
-                            content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/PedidoOutput' } } } }
+                            content: {
+                                'application/json': {
+                                    schema: {
+                                        type: 'array',
+                                        items: { $ref: '#/components/schemas/PedidoOutput' }
+                                    }
+                                }
+                            }
                         },
                         401: { description: 'Não autorizado' }
                     }
                 }
             },
+
             '/order/{id}': {
                 get: {
                     summary: 'Busca pedido por ID',
                     tags: ['Orders'],
                     parameters: [
-                        { in: 'path', name: 'id', schema: { type: 'string' }, required: true, description: 'ID do pedido' }
+                        {
+                            in: 'path',
+                            name: 'id',
+                            required: true,
+                            schema: { type: 'string' },
+                            description: 'ID do pedido'
+                        }
                     ],
                     responses: {
-                        200: { description: 'Pedido encontrado', content: { 'application/json': { schema: { $ref: '#/components/schemas/PedidoOutput' } } } },
-                        404: { description: 'Não encontrado' },
+                        200: {
+                            description: 'Pedido encontrado',
+                            content: {
+                                'application/json': {
+                                    schema: { $ref: '#/components/schemas/PedidoOutput' }
+                                }
+                            }
+                        },
+                        404: { description: 'Pedido não encontrado' },
                         401: { description: 'Não autorizado' }
                     }
                 },
+
                 put: {
-                    summary: 'Atualiza pedido',
+                    summary: 'Atualiza pedido por ID',
                     tags: ['Orders'],
-                    parameters: [{ in: 'path', name: 'id', schema: { type: 'string' }, required: true }],
-                    requestBody: { content: { 'application/json': { schema: { $ref: '#/components/schemas/PedidoInput' } } } },
-                    responses: { 
+                    parameters: [
+                        {
+                            in: 'path',
+                            name: 'id',
+                            required: true,
+                            schema: { type: 'string' }
+                        }
+                    ],
+                    requestBody: {
+                        content: {
+                            'application/json': {
+                                schema: { $ref: '#/components/schemas/PedidoInput' }
+                            }
+                        }
+                    },
+                    responses: {
                         200: { description: 'Atualizado com sucesso' },
                         401: { description: 'Não autorizado' }
                     }
                 },
+
                 delete: {
-                    summary: 'Deleta pedido',
+                    summary: 'Deleta pedido por ID',
                     tags: ['Orders'],
-                    parameters: [{ in: 'path', name: 'id', schema: { type: 'string' }, required: true }],
-                    responses: { 
+                    parameters: [
+                        {
+                            in: 'path',
+                            name: 'id',
+                            required: true,
+                            schema: { type: 'string' }
+                        }
+                    ],
+                    responses: {
                         200: { description: 'Deletado com sucesso' },
                         401: { description: 'Não autorizado' }
                     }
@@ -207,7 +259,8 @@ const options = {
             }
         }
     },
-    apis: [], 
+
+    apis: [],
 };
 
 const specs = swaggerJsDoc(options);
